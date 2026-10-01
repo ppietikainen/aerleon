@@ -141,6 +141,16 @@ header {
 }
 """
 
+GOOD_TERM_PROGRAM = """
+term allow-ssh-sshd {
+  destination-port:: HTTPS
+  protocol:: tcp
+  windows-program:: "C:\\Program Files\\OpenSSH\\sshd.exe"
+  windows-service:: sshd
+  action:: accept
+}
+"""
+
 BAD_TERM_ICMP = """
 term test-icmp {
   icmp-type:: echo-request echo-reply
@@ -247,6 +257,8 @@ SUPPORTED_TOKENS = {
     'source_address_exclude',
     'source_port',
     'translated',
+    'windows_program',
+    'windows_service',
 }
 
 SUPPORTED_SUB_TOKENS = {
@@ -585,6 +597,15 @@ header {
             aclgenerator.UnsupportedTargetOptionError, 'only specify one default action'
         ):
             self._Policy(header, GOOD_SIMPLE)
+
+    def testProgramAndService(self):
+        """The program path is quoted, since it may contain spaces."""
+        self.naming._ParseLine('HTTPS = 443/tcp', 'services')
+        rules = self._Render(GOOD_HEADER_IN, GOOD_TERM_PROGRAM)
+        self.assertIn(
+            'protocol=tcp program="C:\\Program Files\\OpenSSH\\sshd.exe" service=sshd action=allow',
+            rules[0],
+        )
 
     def testBuildTokens(self):
         pol1 = windows_advfirewall.WindowsAdvFirewall(

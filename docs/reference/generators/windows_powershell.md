@@ -31,6 +31,15 @@ These tokens are included from the _[Common](common.md)_ page.
 
 --8<-- "docs/reference/generators/common.md:common-tokens"
 
+### Windows-specific tokens
+
+| Token | Description | Rendered as |
+|---|---|---|
+| `windows-program` | Only match traffic of this executable (full path). | `-Program '<path>'` |
+| `windows-service` | Only match traffic of this service (short name). | `-Service '<name>'` |
+
+The same `svchost.exe` and HTTP.sys caveats as on _[Windows Advanced Firewall](windows_advfirewall.md#windows-specific-tokens)_ apply.
+
 ### How tokens are rendered
 
 * Each term becomes one `New-NetFirewallRule` per protocol, with `-DisplayName` `<first letter of direction>_<term>`, e.g. `i_allow-ssh`.

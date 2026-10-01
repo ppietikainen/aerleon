@@ -31,6 +31,15 @@ These tokens are included from the _[Common](common.md)_ page.
 
 --8<-- "docs/reference/generators/common.md:common-tokens"
 
+### Windows-specific tokens
+
+| Token | Description | Rendered as |
+|---|---|---|
+| `windows-program` | Only match traffic of this executable (full path). | `program="<path>"` |
+| `windows-service` | Only match traffic of this service (short name, e.g. `TermService`). | `service=<name>` |
+
+A service hosted in `svchost.exe` is scoped with `windows-service`, not with the svchost path. Traffic received through HTTP.sys (WinRM, IIS) belongs to the `System` process, so neither token can scope it to the service behind it.
+
 ### How tokens are rendered
 
 * Rule names are `<first letter of direction>_<term>`, e.g. `o_allow-ssh`.
