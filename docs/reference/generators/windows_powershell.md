@@ -1,0 +1,50 @@
+# Windows PowerShell
+
+Renders the same rules as _[Windows Advanced Firewall](windows_advfirewall.md)_ through the PowerShell NetSecurity cmdlets (`New-NetFirewallRule`, `Set-NetFirewallProfile`). The output is a `.ps1` script.
+
+## Header Format
+
+```yaml
+targets:
+    windows_powershell: [out|in] {inet|inet6|mixed} {permit|block}
+```
+
+| Option | Description | Notes |
+|---|---|---|
+| `out` | Outbound rules (`-Direction Outbound`). | Default. |
+| `in` | Inbound rules (`-Direction Inbound`). | |
+| `inet` | IPv4 only. | |
+| `inet6` | IPv6 only. | |
+| `mixed` | Both address families. | Default. The cmdlets take IPv4 and IPv6 addresses in one `-RemoteAddress`/`-LocalAddress` list. |
+| `permit`, `block` | The default action for this direction, on all profiles. | Optional. Renders `Set-NetFirewallProfile -All -DefaultInboundAction` (or `-DefaultOutboundAction`). Without it, the host's default is unchanged. |
+
+As on Windows Advanced Firewall, a `block` default is the way to express default deny: block rules take precedence over allow rules, so a final deny-all term would block the traffic the earlier terms allow.
+
+## Term Format
+
+### Common tokens
+
+These tokens are included from the _[Common](common.md)_ page.
+
+!!! warning "Not supported on Windows PowerShell"
+    Windows PowerShell doesn't support `source-exclude`, `destination-exclude` or `verbatim`. A term that uses any of them raises an error.
+
+--8<-- "docs/reference/generators/common.md:common-tokens"
+
+### How tokens are rendered
+
+* Each term becomes one `New-NetFirewallRule` per protocol, with `-DisplayName` `<first letter of direction>_<term>`, e.g. `i_allow-ssh`.
+* Every rule of a policy is created in the group `aerleon-<policy file name>`. The script starts by removing that group, so running it again replaces the policy's rules instead of adding a second copy. The removal is emitted once per policy, so two filters in the same direction do not clear each other's rules.
+* A term's comment becomes the rule's `-Description`, so a rule on the host can be traced back to its term.
+* Address and port lists are native cmdlet arguments.
+
+## Actions
+
+| Action | Rendered as | Notes |
+|---|---|---|
+| `accept` | `-Action Allow` | |
+| `deny`, `reject` | `-Action Block` | |
+
+## Output
+
+Each policy file renders to one file with the same name and a `.ps1` extension, so `sample.yaml` renders `sample.ps1`. Comments use `#`.

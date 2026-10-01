@@ -123,5 +123,6 @@ nav:
         - NSXv: reference/generators/nsxv.md
       - Windows:
         - Windows Advanced Firewall: reference/generators/windows_advfirewall.md
+        - Windows PowerShell: reference/generators/windows_powershell.md
         - WindowsIPSec: reference/generators/windows_ipsec.md
     - Generator Development: reference/generator_patterns.md
