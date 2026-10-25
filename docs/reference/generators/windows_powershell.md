@@ -37,6 +37,7 @@ These tokens are included from the _[Common](common.md)_ page.
 |---|---|---|
 | `windows-program` | Only match traffic of this executable (full path). | `-Program '<path>'` |
 | `windows-service` | Only match traffic of this service (short name). | `-Service '<name>'` |
+| `windows-rpc` | `dynamic`: the dynamic port RPC assigned to the rule's program or service, in whatever range the host uses. `epmap`: the RPC endpoint mapper. Inbound `tcp` only, and in place of `destination-port`. | `-LocalPort RPC`, `-LocalPort RPCEPMap` |
 
 The same `svchost.exe` and HTTP.sys caveats as on _[Windows Advanced Firewall](windows_advfirewall.md#windows-specific-tokens)_ apply.
 

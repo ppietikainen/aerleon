@@ -38,6 +38,8 @@ These tokens are included from the _[Common](common.md)_ page.
 | `windows-program` | Only match traffic of this executable (full path). | `program="<path>"` |
 | `windows-service` | Only match traffic of this service (short name, e.g. `TermService`). | `service=<name>` |
 
+`windows-rpc` is only rendered by _[Windows PowerShell](windows_powershell.md)_; here a term that uses it raises an error rather than render unscoped.
+
 A service hosted in `svchost.exe` is scoped with `windows-service`, not with the svchost path. Traffic received through HTTP.sys (WinRM, IIS) belongs to the `System` process, so neither token can scope it to the service behind it.
 
 ### How tokens are rendered
