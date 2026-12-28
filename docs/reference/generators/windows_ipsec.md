@@ -23,7 +23,7 @@ A `permit` or `block` default action in the header raises "Windows generator doe
 These tokens are included from the _[Common](common.md)_ page.
 
 !!! warning "Not supported on WindowsIPSec"
-    WindowsIPSec doesn't support `icmp-type`, `source-exclude`, `destination-exclude` or `verbatim`. A term that uses any of them raises an error.
+    WindowsIPSec doesn't support `icmp-type`, `source-exclude`, `destination-exclude`, `verbatim`, `windows-program` or `windows-service`. A term that uses any of them raises an error.
 
 --8<-- "docs/reference/generators/common.md:common-tokens"
 

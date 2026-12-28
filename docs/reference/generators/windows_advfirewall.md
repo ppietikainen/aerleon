@@ -6,17 +6,19 @@ Renders `netsh advfirewall firewall add rule …` commands.
 
 ```yaml
 targets:
-    windows_advfirewall: [out|in] {inet|inet6}
+    windows_advfirewall: [out|in] {inet|inet6|mixed} {permit|block}
 ```
 
 | Option | Description | Notes |
 |---|---|---|
 | `out` | Outbound rules (`dir=out`). | |
 | `in` | Inbound rules (`dir=in`). | |
-| `inet` | IPv4 only. | Default. |
-| `inet6` | IPv6 only. | `mixed` is not accepted. |
+| `inet` | IPv4 only. | |
+| `inet6` | IPv6 only. | |
+| `mixed` | Both address families. | Default. netsh takes IPv4 and IPv6 addresses in one `remoteip`/`localip` list, so each term renders once with all its addresses. `icmp` and `icmpv6` both render; under `inet` only `icmp` does, and under `inet6` only `icmpv6`. |
+| `permit`, `block` | The default action for this direction, on all profiles. | Optional. Renders `netsh advfirewall set allprofiles firewallpolicy`, with the other direction left `notconfigured`. Without it, the host's default is unchanged. |
 
-A `permit` or `block` default action in the header raises "Windows generator does not support default actions".
+A `block` default is the way to express default deny. A final deny-all term doesn't work on Windows: block rules take precedence over allow rules, so it would block the traffic the earlier terms allow.
 
 ## Term Format
 
@@ -28,6 +30,17 @@ These tokens are included from the _[Common](common.md)_ page.
     Windows Advanced Firewall doesn't support `source-exclude`, `destination-exclude` or `verbatim`. A term that uses any of them raises an error.
 
 --8<-- "docs/reference/generators/common.md:common-tokens"
+
+### Windows-specific tokens
+
+| Token | Description | Rendered as |
+|---|---|---|
+| `windows-program` | Only match traffic of this executable (full path). | `program="<path>"` |
+| `windows-service` | Only match traffic of this service (short name, e.g. `TermService`). | `service=<name>` |
+
+`windows-rpc` is only rendered by _[Windows PowerShell](windows_powershell.md)_; here a term that uses it raises an error rather than render unscoped.
+
+A service hosted in `svchost.exe` is scoped with `windows-service`, not with the svchost path. Traffic received through HTTP.sys (WinRM, IIS) belongs to the `System` process, so neither token can scope it to the service behind it.
 
 ### How tokens are rendered
 

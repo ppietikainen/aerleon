@@ -41,6 +41,8 @@ class Term(windows.Term):
     _PROTO_ATOM = string.Template('protocol=${protocol}')
     # 'allow' or 'block'
     _ACTION_ATOM = string.Template('action=${action}')
+    _PROGRAM_ATOM = string.Template('program="${program}"')
+    _SERVICE_ATOM = string.Template('service=${service}')
 
     _RULE_FORMAT = string.Template(
         'add rule name=${name} enable=yes ' 'interfacetype=any ${atoms}'
@@ -168,6 +170,11 @@ class Term(windows.Term):
                 proto = '0'
             atoms.append(self._PROTO_ATOM.substitute(protocol=proto))
 
+        if self.term.windows_program:
+            atoms.append(self._PROGRAM_ATOM.substitute(program=self.term.windows_program))
+        if self.term.windows_service:
+            atoms.append(self._SERVICE_ATOM.substitute(service=self.term.windows_service))
+
         atoms.append(self._ACTION_ATOM.substitute(action=self._ACTION_TABLE[action]))
 
         return self.CMD_PREFIX + self._RULE_FORMAT.substitute(
@@ -193,3 +200,24 @@ class WindowsAdvFirewall(windows.WindowsGenerator):
 
     _PLATFORM = 'windows_advfirewall'
     _TERM = Term
+
+    _DEFAULT_ACTIONS = ('permit', 'block')
+
+    # netsh sets both directions in one firewallpolicy value; the direction
+    # this filter does not cover is left as notconfigured.
+    _FIREWALLPOLICY = {
+        ('in', 'block'): 'blockinbound,notconfigured',
+        ('in', 'permit'): 'allowinbound,notconfigured',
+        ('out', 'block'): 'notconfigured,blockoutbound',
+        ('out', 'permit'): 'notconfigured,allowoutbound',
+    }
+
+    def _HandleDefaultAction(self, header, default_action: str, target: list[str]) -> None:
+        direction = header.FilterName(self._PLATFORM).lower()
+        policy = self._FIREWALLPOLICY.get((direction, default_action))
+        if policy is None:
+            raise aclgenerator.UnsupportedFilterError(
+                f'Unrecognized windows_advfirewall direction: {direction}'
+            )
+        # Applies to every profile, as the generated rules do.
+        target.append(f'netsh advfirewall set allprofiles firewallpolicy {policy}')

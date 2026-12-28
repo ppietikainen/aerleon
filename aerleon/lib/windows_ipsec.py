@@ -214,6 +214,7 @@ class WindowsIPSec(windows.WindowsGenerator):
     _POLICY_SUFFIX = '-policy'
 
     _GOOD_AFS = ['inet']
+    _DEFAULT_AF = 'inet'
 
     def _BuildTokens(self) -> tuple[set[str], dict[str, set[str]]]:
         """Build supported tokens for platform.
@@ -223,7 +224,7 @@ class WindowsIPSec(windows.WindowsGenerator):
         """
         supported_tokens, supported_sub_tokens = super()._BuildTokens()
 
-        supported_tokens -= {'icmp_type'}
+        supported_tokens -= {'icmp_type', 'windows_program', 'windows_service'}
         del supported_sub_tokens['icmp_type']
         return supported_tokens, supported_sub_tokens
 
