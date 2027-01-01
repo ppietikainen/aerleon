@@ -68,6 +68,13 @@ class Term(windows.Term):
         'epmap': 'RPCEPMap',
     }
 
+    # windows-profile values, as -Profile names them.
+    _PROFILE_TABLE = {
+        'domain': 'Domain',
+        'private': 'Private',
+        'public': 'Public',
+    }
+
     # Protocols New-NetFirewallRule takes by name; anything else goes by number.
     _PROTOCOL_TABLE = {
         'tcp': 'TCP',
@@ -86,6 +93,9 @@ class Term(windows.Term):
         types = []
         if icmp_types:
             types = [str(t) for t in self.NormalizeIcmpTypes(icmp_types, protocols, self.af)]
+            # Policy validation allows icmp-code with a single icmp-type only.
+            if self.term.icmp_code:
+                types = [f'{t}:{code}' for t in types for code in sorted(self.term.icmp_code)]
         return types, protocols
 
     def _HandlePorts(
@@ -167,6 +177,8 @@ class Term(windows.Term):
             atoms.append(f'-Program {_Quote(self.term.windows_program)}')
         if self.term.windows_service:
             atoms.append(f'-Service {_Quote(self.term.windows_service)}')
+        if self.term.windows_profile:
+            atoms.append(f'-Profile {",".join(self._Profiles())}')
         atoms.append(f'-Action {self._ACTION_TABLE[self.term.action[0]]}')
         if self.term.comment:
             atoms.append(f'-Description {_Quote(" ".join(self.term.comment))}')
@@ -200,6 +212,17 @@ class Term(windows.Term):
             )
         return self._RPC_TABLE[value]
 
+    def _Profiles(self) -> list[str]:
+        """The firewall profiles of windows-profile; without it a rule is in all."""
+        wanted = {str(p).lower() for p in self.term.windows_profile}
+        unknown = wanted - set(self._PROFILE_TABLE)
+        if unknown:
+            raise aclgenerator.UnsupportedFilterError(
+                f'Term {self.term.name}: windows-profile must be one or more of'
+                f' {", ".join(self._PROFILE_TABLE)}, not {", ".join(sorted(unknown))}'
+            )
+        return [name for key, name in self._PROFILE_TABLE.items() if key in wanted]
+
     def _Protocol(self, proto: str) -> str:
         if proto in self._PROTOCOL_TABLE:
             return self._PROTOCOL_TABLE[proto]
@@ -218,8 +241,10 @@ class WindowsPowerShell(windows.WindowsGenerator):
         supported_tokens, supported_sub_tokens = super()._BuildTokens()
         # The RPC port keywords are New-NetFirewallRule's; the other Windows
         # generators reject windows-rpc rather than render the term unscoped.
-        supported_tokens |= {'windows_rpc'}
+        # Likewise windows-profile and icmp-code.
+        supported_tokens |= {'windows_rpc', 'windows_profile', 'icmp_code'}
         return supported_tokens, supported_sub_tokens
+
     SUFFIX = '.ps1'
     _COMMENT_PREFIX = '#'
 

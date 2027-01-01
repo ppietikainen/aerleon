@@ -171,6 +171,35 @@ term allow-rpc-bad {
 }
 """
 
+TERM_PROFILE = """
+term allow-ssh-profile {
+  destination-port:: SSH
+  protocol:: tcp
+  windows-profile:: private domain
+  action:: accept
+}
+"""
+
+TERM_SSH_PLAIN = TERM_PROFILE.replace("  windows-profile:: private domain\n", "")
+
+TERM_PROFILE_BAD = """
+term allow-ssh-profile {
+  destination-port:: SSH
+  protocol:: tcp
+  windows-profile:: work
+  action:: accept
+}
+"""
+
+TERM_ICMP_CODE = """
+term allow-frag-needed {
+  protocol:: icmp
+  icmp-type:: unreachable
+  icmp-code:: 4
+  action:: accept
+}
+"""
+
 YAML_PROGRAM = """
 filters:
 - header:
@@ -198,6 +227,7 @@ SUPPORTED_TOKENS = {
     'destination_address_exclude',
     'destination_port',
     'expiration',
+    'icmp_code',
     'icmp_type',
     'stateless_reply',
     'name',
@@ -209,6 +239,7 @@ SUPPORTED_TOKENS = {
     'source_address_exclude',
     'source_port',
     'translated',
+    'windows_profile',
     'windows_program',
     'windows_rpc',
     'windows_service',
@@ -373,6 +404,43 @@ class WindowsPowerShellTest(absltest.TestCase):
         self.assertRaises(
             aclgenerator.UnsupportedFilterError, self._Render, HEADER_IN + TERM_RPC_BAD
         )
+
+    def testProfile(self):
+        (rule,) = self._Rules(HEADER_IN + TERM_PROFILE)
+        self.assertIn('-Profile Domain,Private -Action', rule)
+
+    def testNoProfileIsEveryProfile(self):
+        self.assertNotIn('-Profile', self._Rules(HEADER_IN + TERM_SSH)[0])
+
+    def testProfileFromYaml(self):
+        for value, expected in (('public', 'Public'), ('[Domain, public]', 'Domain,Public')):
+            pol = yaml_frontend.ParsePolicy(
+                YAML_PROGRAM.replace(
+                    'protocol: tcp', f'protocol: tcp\n    windows-profile: {value}'
+                ),
+                filename='h.yaml',
+                definitions=self.naming,
+            )
+            text = str(windows_powershell.WindowsPowerShell(pol, EXP_INFO))
+            self.assertIn(f'-Profile {expected} -Action', text)
+
+    def testProfileRejectsAnUnknownValue(self):
+        self.assertRaises(
+            aclgenerator.UnsupportedFilterError, self._Render, HEADER_IN + TERM_PROFILE_BAD
+        )
+
+    def testTermsDifferingInProfileAreNotEqual(self):
+        pol = policy.ParsePolicy(
+            HEADER_IN + TERM_PROFILE + TERM_PROFILE.replace('private domain', 'public'),
+            self.naming,
+        )
+        first, second = pol.filters[0][1]
+        self.assertNotEqual(first, second)
+        self.assertNotIn(second, first)
+
+    def testIcmpCode(self):
+        (rule,) = self._Rules(HEADER_IN + TERM_ICMP_CODE)
+        self.assertIn("-Protocol ICMPv4 -IcmpType '3:4'", rule)
 
     def testBuildTokens(self):
         acl = windows_powershell.WindowsPowerShell(

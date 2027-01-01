@@ -352,6 +352,7 @@ class Term:
       windows-program: VarType.WINDOWS_PROGRAM
       windows-service: VarType.WINDOWS_SERVICE
       windows-rpc: VarType.WINDOWS_RPC
+      windows-profile: VarType.WINDOWS_PROFILE
       profile-settings: VarType.PROFILE_SETTINGS
       policer: VarType.POLICER
       priority: VarType.PRIORITY
@@ -461,6 +462,7 @@ class Term:
         self.windows_program = None
         self.windows_service = None
         self.windows_rpc = None
+        self.windows_profile = []
         self.profile_settings = []
         self.routing_instance = None
         self.source_address = []
@@ -721,6 +723,13 @@ class Term:
             if sorted(self.destination_zone) is not sorted(other.destination_zone):
                 return False
 
+        # Without windows-profile a term is in every profile.
+        if self.windows_profile:
+            if not other.windows_profile:
+                return False
+            if not set(other.windows_profile) <= set(self.windows_profile):
+                return False
+
         # we have containment
         return True
 
@@ -819,6 +828,8 @@ class Term:
             ret_str.append(f'  windows_service: {self.windows_service}')
         if self.windows_rpc:
             ret_str.append(f'  windows_rpc: {self.windows_rpc}')
+        if self.windows_profile:
+            ret_str.append(f'  windows_profile: {self.windows_profile}')
         if self.priority:
             ret_str.append(f'  priority: {self.priority}')
         if self.counter:
@@ -907,12 +918,14 @@ class Term:
         if sorted(self.pan_application) != sorted(other.pan_application):
             return False
 
-        # windows-program, windows-service, windows-rpc
+        # windows-program, windows-service, windows-rpc, windows-profile
         if self.windows_program != other.windows_program:
             return False
         if self.windows_service != other.windows_service:
             return False
         if self.windows_rpc != other.windows_rpc:
+            return False
+        if sorted(self.windows_profile) != sorted(other.windows_profile):
             return False
 
         # profile-settings
@@ -957,6 +970,8 @@ class Term:
         if self.windows_service != other.windows_service:
             return False
         if self.windows_rpc != other.windows_rpc:
+            return False
+        if sorted(self.windows_profile) != sorted(other.windows_profile):
             return False
         if sorted(self.profile_settings) != sorted(other.profile_settings):
             return False
@@ -1210,6 +1225,8 @@ class Term:
                     self.forwarding_class_except.append(x.value)
                 elif x.var_type is VarType.PAN_APPLICATION:
                     self.pan_application.append(x.value)
+                elif x.var_type is VarType.WINDOWS_PROFILE:
+                    self.windows_profile.append(x.value)
                 elif x.var_type is VarType.PROFILE_SETTINGS:
                     self.profile_settings.append(x.value)
                 elif x.var_type is VarType.NEXT_IP:
@@ -1311,6 +1328,8 @@ class Term:
                 self.windows_service = obj.value
             elif obj.var_type is VarType.WINDOWS_RPC:
                 self.windows_rpc = obj.value
+            elif obj.var_type is VarType.WINDOWS_PROFILE:
+                self.windows_profile.append(obj.value)
             # police man, tryin'a take you jail
             elif obj.var_type is VarType.POLICER:
                 self.policer = obj.value
@@ -1696,6 +1715,7 @@ class VarType:
     WINDOWS_PROGRAM = 71
     WINDOWS_SERVICE = 72
     WINDOWS_RPC = 73
+    WINDOWS_PROFILE = 74
 
     def __init__(self, var_type: int, value: Any) -> None:
         self.var_type = var_type
@@ -1900,6 +1920,7 @@ tokens = (
     'WINDOWS_PROGRAM',
     'WINDOWS_SERVICE',
     'WINDOWS_RPC',
+    'WINDOWS_PROFILE',
     'LOSS_PRIORITY',
     'LPAREN',
     'LSQUARE',
@@ -2006,6 +2027,7 @@ reserved = {
     'windows-program': 'WINDOWS_PROGRAM',
     'windows-service': 'WINDOWS_SERVICE',
     'windows-rpc': 'WINDOWS_RPC',
+    'windows-profile': 'WINDOWS_PROFILE',
     'profile-settings': 'PROFILE_SETTINGS',
     'routing-instance': 'ROUTING_INSTANCE',
     'source-address': 'SADDR',
@@ -2177,6 +2199,7 @@ def p_term_spec(p: YaccProduction) -> None:
     | term_spec windows_program_spec
     | term_spec windows_service_spec
     | term_spec windows_rpc_spec
+    | term_spec windows_profile_spec
     | term_spec losspriority_spec
     | term_spec next_ip_spec
     | term_spec option_spec
@@ -2525,6 +2548,11 @@ def p_windows_service_spec(p: YaccProduction) -> None:
 def p_windows_rpc_spec(p: YaccProduction) -> None:
     """windows_rpc_spec : WINDOWS_RPC ':' ':' STRING"""
     p[0] = VarType(VarType.WINDOWS_RPC, p[4])
+
+
+def p_windows_profile_spec(p: YaccProduction) -> None:
+    """windows_profile_spec : WINDOWS_PROFILE ':' ':' one_or_more_strings"""
+    p[0] = [VarType(VarType.WINDOWS_PROFILE, profile) for profile in p[4]]
 
 
 def p_option_spec(p: YaccProduction) -> None:
