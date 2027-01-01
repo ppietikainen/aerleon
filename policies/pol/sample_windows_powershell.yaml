@@ -1,0 +1,42 @@
+filters:
+  - header:
+      comment: |
+        Sample Windows host policy: default deny inbound,
+        management from internal networks only.
+      targets:
+        windows_powershell: in mixed block
+    terms:
+      - name: allow-icmp
+        protocol: icmp
+        icmp-type: echo-request unreachable time-exceeded
+        action: accept
+      - name: allow-icmpv6
+        comment: "Neighbor discovery and path MTU discovery."
+        protocol: icmpv6
+        icmp-type: destination-unreachable packet-too-big time-exceeded echo-request router-advertisement neighbor-solicit neighbor-advertisement
+        action: accept
+      - name: allow-ssh
+        comment: "Management, to the OpenSSH service only."
+        source-address: INTERNAL
+        destination-port: SSH
+        protocol: tcp
+        windows-service: sshd
+        windows-profile: [domain, private]
+        action: accept
+      - name: allow-web
+        destination-port: WEB_SERVICES
+        protocol: tcp
+        action: accept
+      - name: allow-rpc-endpoint-mapper
+        source-address: INTERNAL
+        protocol: tcp
+        windows-rpc: epmap
+        action: accept
+  - header:
+      targets:
+        windows_powershell: out mixed
+    terms:
+      - name: deny-telnet
+        destination-port: TELNET
+        protocol: tcp
+        action: deny

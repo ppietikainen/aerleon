@@ -37,6 +37,9 @@ class Term(aclgenerator.Term):
     # filter rules
     _ACTION_TABLE = {}
 
+    # windows-profile values.
+    _PROFILES = ('domain', 'private', 'public')
+
     def __init__(
         self, term: Term, filter_name: str, filter_action: None, af: str = 'inet'
     ) -> None:
@@ -164,6 +167,17 @@ class Term(aclgenerator.Term):
 
         return '\n'.join(str(v) for v in ret_str if v)
 
+    def _Profiles(self) -> list[str]:
+        """The firewall profiles of windows-profile; without it a rule is in all."""
+        wanted = set(self.term.windows_profile)
+        unknown = wanted - set(self._PROFILES)
+        if unknown:
+            raise aclgenerator.UnsupportedFilterError(
+                f'Term {self.term.name}: windows-profile must be one or more of'
+                f' {", ".join(self._PROFILES)}, not {", ".join(sorted(unknown))}'
+            )
+        return [p for p in self._PROFILES if p in wanted]
+
     def _HandleIcmpTypes(self, icmp_types: list[str], protocols: list[str]) -> tuple[None, None]:
         """Perform implementation-specific icmp_type and protocol transforms.
 
@@ -267,7 +281,12 @@ class WindowsGenerator(aclgenerator.ACLGenerator):
         """
         supported_tokens, supported_sub_tokens = super()._BuildTokens()
 
-        supported_tokens |= {'option', 'windows_program', 'windows_service'}
+        supported_tokens |= {
+            'option',
+            'windows_program',
+            'windows_service',
+            'windows_profile',
+        }
         supported_tokens -= {'verbatim'}
 
         supported_sub_tokens.update(

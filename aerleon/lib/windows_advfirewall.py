@@ -43,6 +43,7 @@ class Term(windows.Term):
     _ACTION_ATOM = string.Template('action=${action}')
     _PROGRAM_ATOM = string.Template('program="${program}"')
     _SERVICE_ATOM = string.Template('service=${service}')
+    _PROFILE_ATOM = string.Template('profile=${profile}')
 
     _RULE_FORMAT = string.Template(
         'add rule name=${name} enable=yes ' 'interfacetype=any ${atoms}'
@@ -174,6 +175,8 @@ class Term(windows.Term):
             atoms.append(self._PROGRAM_ATOM.substitute(program=self.term.windows_program))
         if self.term.windows_service:
             atoms.append(self._SERVICE_ATOM.substitute(service=self.term.windows_service))
+        if self.term.windows_profile:
+            atoms.append(self._PROFILE_ATOM.substitute(profile=','.join(self._Profiles())))
 
         atoms.append(self._ACTION_ATOM.substitute(action=self._ACTION_TABLE[action]))
 

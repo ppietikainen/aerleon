@@ -37,8 +37,9 @@ These tokens are included from the _[Common](common.md)_ page.
 |---|---|---|
 | `windows-program` | Only match traffic of this executable (full path). | `program="<path>"` |
 | `windows-service` | Only match traffic of this service (short name, e.g. `TermService`). | `service=<name>` |
+| `windows-profile` | One or more of `domain`, `private`, `public`: the firewall profiles the rule is in. Without it, all. | `profile=domain,private` |
 
-`windows-rpc`, `windows-profile` and `icmp-code` are only rendered by _[Windows PowerShell](windows_powershell.md)_; here a term that uses one raises an error rather than render unscoped.
+`windows-rpc` and `icmp-code` are only rendered by _[Windows PowerShell](windows_powershell.md)_; here a term that uses one raises an error rather than render unscoped.
 
 A service hosted in `svchost.exe` is scoped with `windows-service`, not with the svchost path. Traffic received through HTTP.sys (WinRM, IIS) belongs to the `System` process, so neither token can scope it to the service behind it.
 

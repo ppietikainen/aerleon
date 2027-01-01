@@ -260,6 +260,14 @@ class WindowsIPSecTest(absltest.TestCase):
         )
         self.assertRaises(aclgenerator.UnsupportedFilterError, windows_ipsec.WindowsIPSec, pol, 2)
 
+    def testProfileUnsupported(self):
+        pol = policy.ParsePolicy(
+            GOOD_HEADER
+            + 'term t {\n  protocol:: tcp\n  windows-profile:: domain\n  action:: accept\n}\n',
+            self.naming,
+        )
+        self.assertRaises(aclgenerator.UnsupportedFilterError, windows_ipsec.WindowsIPSec, pol, 2)
+
     def testBuildTokens(self):
         pol1 = windows_ipsec.WindowsIPSec(
             policy.ParsePolicy(GOOD_HEADER + GOOD_SIMPLE, self.naming), EXP_INFO

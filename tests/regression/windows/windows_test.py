@@ -110,6 +110,7 @@ SUPPORTED_TOKENS = {
     'translated',
     'windows_program',
     'windows_service',
+    'windows_profile',
 }
 
 SUPPORTED_SUB_TOKENS = {

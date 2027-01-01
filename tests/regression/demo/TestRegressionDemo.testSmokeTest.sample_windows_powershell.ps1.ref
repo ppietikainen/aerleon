@@ -1,0 +1,22 @@
+# Remove the rules a previous run of this policy created.
+Get-NetFirewallRule -Group 'aerleon-sample_windows_powershell' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+# Windows_powershell in Policy
+# Sample Windows host policy: default deny inbound,
+# management from internal networks only.
+#
+# $Id:$
+# $Date:$
+# $Revision:$
+# mixed
+Set-NetFirewallProfile -All -DefaultInboundAction Block
+New-NetFirewallRule -DisplayName 'i_allow-icmp' -Group 'aerleon-sample_windows_powershell' -Direction Inbound -Protocol ICMPv4 -IcmpType '3','8','11' -Action Allow | Out-Null
+New-NetFirewallRule -DisplayName 'i_allow-icmpv6' -Group 'aerleon-sample_windows_powershell' -Direction Inbound -Protocol ICMPv6 -IcmpType '1','2','3','128','134','135','136' -Action Allow -Description 'Neighbor discovery and path MTU discovery.' | Out-Null
+New-NetFirewallRule -DisplayName 'i_allow-ssh' -Group 'aerleon-sample_windows_powershell' -Direction Inbound -Protocol TCP -RemoteAddress '10.0.0.0/8','172.16.0.0/12','192.168.0.0/16' -LocalPort '22' -Service 'sshd' -Profile Domain,Private -Action Allow -Description 'Management, to the OpenSSH service only.' | Out-Null
+New-NetFirewallRule -DisplayName 'i_allow-web' -Group 'aerleon-sample_windows_powershell' -Direction Inbound -Protocol TCP -LocalPort '80','443' -Action Allow | Out-Null
+New-NetFirewallRule -DisplayName 'i_allow-rpc-endpoint-mapper' -Group 'aerleon-sample_windows_powershell' -Direction Inbound -Protocol TCP -RemoteAddress '10.0.0.0/8','172.16.0.0/12','192.168.0.0/16' -LocalPort RPCEPMap -Action Allow | Out-Null
+# Windows_powershell out Policy
+# $Id:$
+# $Date:$
+# $Revision:$
+# mixed
+New-NetFirewallRule -DisplayName 'o_deny-telnet' -Group 'aerleon-sample_windows_powershell' -Direction Outbound -Protocol TCP -RemotePort '23' -Action Block | Out-Null

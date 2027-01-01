@@ -1231,7 +1231,7 @@ class Term:
                 elif x.var_type is VarType.PAN_APPLICATION:
                     self.pan_application.append(x.value)
                 elif x.var_type is VarType.WINDOWS_PROFILE:
-                    self.windows_profile.append(x.value)
+                    self.windows_profile.append(str(x.value).lower())
                 elif x.var_type is VarType.PROFILE_SETTINGS:
                     self.profile_settings.append(x.value)
                 elif x.var_type is VarType.NEXT_IP:
@@ -1334,7 +1334,7 @@ class Term:
             elif obj.var_type is VarType.WINDOWS_RPC:
                 self.windows_rpc = obj.value
             elif obj.var_type is VarType.WINDOWS_PROFILE:
-                self.windows_profile.append(obj.value)
+                self.windows_profile.append(str(obj.value).lower())
             # police man, tryin'a take you jail
             elif obj.var_type is VarType.POLICER:
                 self.policer = obj.value

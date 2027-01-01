@@ -22,14 +22,27 @@ a second copy of it.
 """
 
 import os
+import re
+
+from absl import logging
 
 from aerleon.lib import aclgenerator, windows
 from aerleon.lib.nacaddr import IPv4, IPv6
 
+# PowerShell ends a single-quoted string at any of these, not only at '.
+_SINGLE_QUOTES = re.compile("['\u2018\u2019\u201a\u201b]")
+
+# Every address of one family, by IP version. The cmdlet stores 0.0.0.0/0 as
+# the address 0.0.0.0, which matches no traffic, and rejects ::/0.
+_ALL_OF_FAMILY = {
+    4: ['0.0.0.0-255.255.255.255'],
+    6: ['::/1', '8000::/1'],
+}
+
 
 def _Quote(value) -> str:
     """Single-quote a PowerShell string literal."""
-    return "'" + str(value).replace("'", "''") + "'"
+    return "'" + _SINGLE_QUOTES.sub(r'\g<0>\g<0>', str(value)) + "'"
 
 
 def _QuoteList(values) -> str:
@@ -39,11 +52,15 @@ def _QuoteList(values) -> str:
 def _AddressList(addrs: list[IPv4 | IPv6]) -> str:
     """Quoted address list; host prefixes are written as bare addresses, the
     form Get-NetFirewallAddressFilter reports them in."""
-    return _QuoteList(
-        dict.fromkeys(
-            str(a.network_address) if a.prefixlen == a.max_prefixlen else str(a) for a in addrs
-        )
-    )
+    values = []
+    for a in addrs:
+        if a.prefixlen == 0:
+            values.extend(_ALL_OF_FAMILY[a.version])
+        elif a.prefixlen == a.max_prefixlen:
+            values.append(str(a.network_address))
+        else:
+            values.append(str(a))
+    return _QuoteList(dict.fromkeys(values))
 
 
 class Term(windows.Term):
@@ -84,6 +101,19 @@ class Term(windows.Term):
         'any': 'Any',
     }
 
+    # IP versions a rule can match, by the filter's address family.
+    _AF_VERSIONS = {
+        'inet': {4},
+        'inet6': {6},
+        'mixed': {4, 6},
+    }
+
+    # Protocols that exist in one address family only.
+    _PROTOCOL_VERSIONS = {
+        'icmp': {4},
+        'icmpv6': {6},
+    }
+
     # Set by the generator; the group the policy's rules are created in.
     group = None
 
@@ -118,12 +148,14 @@ class Term(windows.Term):
         ret_str: list[str],
     ) -> None:
         # The cmdlet takes address and port lists, so each protocol is one rule.
+        # Addresses come from the term: src_addr and dst_addr hold 0.0.0.0/0 for
+        # a term without any, which does not tell IPv4 only from both families.
         direction = self.filter.lower()
         if direction == 'in':
-            local_addr, remote_addr = dst_addr, src_addr
+            local_addr, remote_addr = self.term.destination_address, self.term.source_address
             local_port, remote_port = dst_port[0], src_port[0]
         elif direction == 'out':
-            local_addr, remote_addr = src_addr, dst_addr
+            local_addr, remote_addr = self.term.source_address, self.term.destination_address
             local_port, remote_port = src_port[0], dst_port[0]
         else:
             raise aclgenerator.UnsupportedFilterError(
@@ -136,7 +168,34 @@ class Term(windows.Term):
             )
             for proto in protocol
         ]
-        ret_str.extend(dict.fromkeys(commands))
+        ret_str.extend(command for command in dict.fromkeys(commands) if command)
+
+    def _AddressAtoms(
+        self, proto: str, local_addr: list[IPv4 | IPv6], remote_addr: list[IPv4 | IPv6]
+    ) -> list[str] | None:
+        """The address parameters of a rule, or None if it can match no traffic.
+
+        Only the families the filter, the protocol and both address lists have in
+        common are rendered. New-NetFirewallRule itself has no address family: a
+        rule without an address matches IPv4 and IPv6.
+        """
+        versions = self._AF_VERSIONS[self.af] & self._PROTOCOL_VERSIONS.get(proto, {4, 6})
+        for addrs in (local_addr, remote_addr):
+            if addrs:
+                versions = versions & {a.version for a in addrs}
+        if not versions:
+            return None
+
+        atoms = []
+        for param, addrs in (('-LocalAddress', local_addr), ('-RemoteAddress', remote_addr)):
+            addrs = [a for a in addrs if a.version in versions]
+            # A list that is all of every family left is the cmdlet default, Any.
+            if addrs and {a.version for a in addrs if a.prefixlen == 0} != versions:
+                atoms.append(f'{param} {_AddressList(addrs)}')
+        if not atoms and len(versions) == 1 and proto not in self._PROTOCOL_VERSIONS:
+            (version,) = versions
+            atoms.append(f'-RemoteAddress {_QuoteList(_ALL_OF_FAMILY[version])}')
+        return atoms
 
     def _ComposeRule(
         self,
@@ -147,12 +206,24 @@ class Term(windows.Term):
         local_port: list[str],
         remote_port: list[str],
         icmp_types: list[str],
-    ) -> str:
+    ) -> str | None:
         if (local_port or remote_port) and proto not in ('tcp', 'udp'):
             raise aclgenerator.UnsupportedFilterError(
                 f'Term {self.term.name}: ports may only be used with tcp or udp'
                 f' in {self._PLATFORM}, not {proto}'
             )
+
+        address_atoms = self._AddressAtoms(proto, local_addr, remote_addr)
+        if address_atoms is None:
+            logging.warning(
+                'Term %s will not be rendered for %s in %s: its addresses have no'
+                ' address family in common with each other and the %s filter.',
+                self.term.name,
+                proto,
+                self._PLATFORM,
+                self.af,
+            )
+            return None
 
         atoms = [f'-DisplayName {_Quote(self.term_name)}']
         if self.group:
@@ -161,11 +232,7 @@ class Term(windows.Term):
         atoms.append(f'-Protocol {self._Protocol(proto)}')
         if icmp_types:
             atoms.append(f'-IcmpType {_QuoteList(icmp_types)}')
-        # An address list of only /0 prefixes is the cmdlet default, Any.
-        if not all(a.prefixlen == 0 for a in local_addr):
-            atoms.append(f'-LocalAddress {_AddressList(local_addr)}')
-        if not all(a.prefixlen == 0 for a in remote_addr):
-            atoms.append(f'-RemoteAddress {_AddressList(remote_addr)}')
+        atoms.extend(address_atoms)
         rpc = self._RpcKeyword(direction, proto, local_port)
         if rpc:
             atoms.append(f'-LocalPort {rpc}')
@@ -178,10 +245,16 @@ class Term(windows.Term):
         if self.term.windows_service:
             atoms.append(f'-Service {_Quote(self.term.windows_service)}')
         if self.term.windows_profile:
-            atoms.append(f'-Profile {",".join(self._Profiles())}')
+            profiles = [self._PROFILE_TABLE[p] for p in self._Profiles()]
+            atoms.append(f'-Profile {",".join(profiles)}')
         atoms.append(f'-Action {self._ACTION_TABLE[self.term.action[0]]}')
         if self.term.comment:
-            atoms.append(f'-Description {_Quote(" ".join(self.term.comment))}')
+            # One line, whatever the layout of the comment in the policy.
+            description = ' '.join(' '.join(self.term.comment).split())
+            # Windows separates the fields of a stored rule with | and rejects a
+            # rule that has one in its description.
+            description = description.replace('|', '/')
+            atoms.append(f'-Description {_Quote(description)}')
 
         return 'New-NetFirewallRule ' + ' '.join(atoms) + ' | Out-Null'
 
@@ -212,17 +285,6 @@ class Term(windows.Term):
             )
         return self._RPC_TABLE[value]
 
-    def _Profiles(self) -> list[str]:
-        """The firewall profiles of windows-profile; without it a rule is in all."""
-        wanted = {str(p).lower() for p in self.term.windows_profile}
-        unknown = wanted - set(self._PROFILE_TABLE)
-        if unknown:
-            raise aclgenerator.UnsupportedFilterError(
-                f'Term {self.term.name}: windows-profile must be one or more of'
-                f' {", ".join(self._PROFILE_TABLE)}, not {", ".join(sorted(unknown))}'
-            )
-        return [name for key, name in self._PROFILE_TABLE.items() if key in wanted]
-
     def _Protocol(self, proto: str) -> str:
         if proto in self._PROTOCOL_TABLE:
             return self._PROTOCOL_TABLE[proto]
@@ -241,8 +303,8 @@ class WindowsPowerShell(windows.WindowsGenerator):
         supported_tokens, supported_sub_tokens = super()._BuildTokens()
         # The RPC port keywords are New-NetFirewallRule's; the other Windows
         # generators reject windows-rpc rather than render the term unscoped.
-        # Likewise windows-profile and icmp-code.
-        supported_tokens |= {'windows_rpc', 'windows_profile', 'icmp_code'}
+        # Likewise icmp-code.
+        supported_tokens |= {'windows_rpc', 'icmp_code'}
         return supported_tokens, supported_sub_tokens
 
     SUFFIX = '.ps1'
@@ -270,6 +332,12 @@ class WindowsPowerShell(windows.WindowsGenerator):
                 ' | Remove-NetFirewallRule',
             ]
         )
+
+    def __str__(self) -> str:
+        text = super().__str__()
+        # Windows PowerShell 5.1 reads a script without a byte order mark in the
+        # system's ANSI code page, where a byte of a UTF-8 character can be a quote.
+        return text if text.isascii() else '\ufeff' + text
 
     def _HandleDefaultAction(self, header, default_action: str, target: list[str]) -> None:
         direction = header.FilterName(self._PLATFORM).lower()

@@ -33,6 +33,12 @@ header {
 }
 """
 
+HEADER_IN_INET = """
+header {
+  target:: windows_powershell in inet
+}
+"""
+
 HEADER_IN_INET6 = """
 header {
   target:: windows_powershell in inet6
@@ -253,6 +259,10 @@ class WindowsPowerShellTest(absltest.TestCase):
         super().setUp()
         self.naming = naming.Naming()
         self.naming._ParseLine('MGMT = 192.0.2.0/24 2001:db8::/64', 'networks')
+        self.naming._ParseLine('MGMT4 = 192.0.2.0/24', 'networks')
+        self.naming._ParseLine('MGMT6 = 2001:db8::/64', 'networks')
+        self.naming._ParseLine('ALL4 = 0.0.0.0/0', 'networks')
+        self.naming._ParseLine('ALL6 = ::/0', 'networks')
         self.naming._ParseLine('RESOLVERS = 198.51.100.53/32 2001:db8::53/128', 'networks')
         self.naming._ParseLine('SSH = 22/tcp', 'services')
         self.naming._ParseLine('DNS = 53/udp', 'services')
@@ -310,6 +320,56 @@ class WindowsPowerShellTest(absltest.TestCase):
         self.assertNotIn('Address', rules[0])
         self.assertIn('-Protocol Any', rules[0])
 
+    def testInetWithoutAddressIsIpv4Only(self):
+        """New-NetFirewallRule has no address family: no address is both."""
+        (rule,) = self._Rules(HEADER_IN_INET + TERM_SSH_PLAIN)
+        self.assertIn("-RemoteAddress '0.0.0.0-255.255.255.255'", rule)
+        (rule,) = self._Rules(HEADER_IN_INET6 + TERM_SSH_PLAIN)
+        self.assertIn("-RemoteAddress '::/1','8000::/1'", rule)
+        (rule,) = self._Rules(HEADER_IN + TERM_SSH_PLAIN)
+        self.assertNotIn('Address', rule)
+
+    def testFilterFamilySelectsAddresses(self):
+        (rule,) = self._Rules(HEADER_IN_INET + TERM_SSH)
+        self.assertIn("-RemoteAddress '192.0.2.0/24' -LocalPort", rule)
+        (rule,) = self._Rules(HEADER_IN_INET6 + TERM_SSH)
+        self.assertIn("-RemoteAddress '2001:db8::/64' -LocalPort", rule)
+
+    def testTermWithoutAnAddressInTheFamilyIsNotRendered(self):
+        """Dropping the address parameter instead would open the rule to all."""
+        with self.assertLogs(level='WARNING') as logs:
+            rules = self._Rules(HEADER_IN_INET + TERM_SSH.replace('MGMT', 'MGMT6'))
+        self.assertEqual(rules, [])
+        self.assertIn('allow-ssh', logs.output[0])
+
+    def testOnlyTheCommonFamilyIsRendered(self):
+        term = TERM_SSH.replace('  protocol::', '  destination-address:: MGMT6\n  protocol::')
+        (rule,) = self._Rules(HEADER_IN + term)
+        self.assertIn("-LocalAddress '2001:db8::/64' -RemoteAddress '2001:db8::/64' ", rule)
+        self.assertEqual(self._Rules(HEADER_IN + term.replace(':: MGMT\n', ':: MGMT4\n')), [])
+
+    def testAllOfOneFamily(self):
+        """0.0.0.0/0 is stored as the address 0.0.0.0, which matches nothing."""
+        for token, expected in (
+            ('ALL4', "-RemoteAddress '0.0.0.0-255.255.255.255' "),
+            ('ALL6', "-RemoteAddress '::/1','8000::/1' "),
+            ('ALL4 MGMT6', "-RemoteAddress '0.0.0.0-255.255.255.255','2001:db8::/64' "),
+        ):
+            (rule,) = self._Rules(HEADER_IN + TERM_SSH.replace('MGMT', token))
+            self.assertIn(expected, rule)
+        (rule,) = self._Rules(HEADER_IN + TERM_SSH.replace('MGMT', 'ALL4 ALL6'))
+        self.assertNotIn('Address', rule)
+
+    def testIcmpIsOneFamily(self):
+        (rule,) = self._Rules(HEADER_IN_INET + TERM_ICMP)
+        self.assertNotIn('Address', rule)
+        mixed = TERM_SSH.replace('protocol:: tcp', 'protocol:: icmp icmpv6').replace(
+            'destination-port:: SSH', ''
+        )
+        icmp, icmpv6 = self._Rules(HEADER_IN + mixed)
+        self.assertIn("-Protocol ICMPv4 -RemoteAddress '192.0.2.0/24' -", icmp)
+        self.assertIn("-Protocol ICMPv6 -RemoteAddress '2001:db8::/64' -", icmpv6)
+
     def testIcmpTypes(self):
         rules = self._Rules(HEADER_IN + TERM_ICMP_TYPES)
         self.assertIn("-Protocol ICMPv4 -IcmpType '0','8'", rules[0])
@@ -330,6 +390,31 @@ class WindowsPowerShellTest(absltest.TestCase):
     def testDescriptionQuoting(self):
         rules = self._Rules(HEADER_IN + TERM_SSH)
         self.assertIn("-Description 'it''s the management network'", rules[0])
+
+    def testEveryPowerShellQuoteIsDoubled(self):
+        """PowerShell ends a '-string at a typographic quote as well."""
+        term = TERM_SSH.replace("it's", 'it\u2019s \u2018a\u2019 \u201ab\u201b')
+        (rule,) = self._Rules(HEADER_IN + term)
+        self.assertIn(
+            "-Description 'it\u2019\u2019s \u2018\u2018a\u2019\u2019 \u201a\u201ab\u201b\u201b the",
+            rule,
+        )
+
+    def testByteOrderMarkOnlyWhenNeeded(self):
+        """Windows PowerShell 5.1 takes a script without one for ANSI."""
+        self.assertTrue(self._Render(HEADER_IN + TERM_SSH).isascii())
+        text = self._Render(HEADER_IN + TERM_SSH.replace("it's", '\u0110okovi\u0107'))
+        self.assertTrue(text.startswith('\ufeff#'), text[:20])
+        self.assertEqual(text.count('\ufeff'), 1)
+
+    def testDescriptionIsOneLine(self):
+        (rule,) = self._Rules(HEADER_IN + TERM_SSH.replace("it's the", "it's\n   the"))
+        self.assertTrue(rule.endswith("-Description 'it''s the management network' | Out-Null"))
+
+    def testDescriptionHasNoPipe(self):
+        """Windows rejects a rule with | in its description."""
+        (rule,) = self._Rules(HEADER_IN + TERM_SSH.replace("it's", 'ssh | sftp,'))
+        self.assertIn("-Description 'ssh / sftp, the management network'", rule)
 
     def testDefaultActions(self):
         text = self._Render(HEADER_IN_BLOCK + TERM_SSH + HEADER_OUT_PERMIT + TERM_ANY)
@@ -445,6 +530,7 @@ class WindowsPowerShellTest(absltest.TestCase):
             (TERM_SERVICE, unscoped, False),
             (unscoped, TERM_SERVICE, True),
             (TERM_PROFILE, TERM_PROFILE.replace('private domain', 'domain'), True),
+            (TERM_PROFILE, TERM_PROFILE.replace('private domain', 'Domain'), True),
             (TERM_PROFILE, TERM_SSH_PLAIN, False),
             (TERM_SSH_PLAIN, TERM_PROFILE, True),
         ):

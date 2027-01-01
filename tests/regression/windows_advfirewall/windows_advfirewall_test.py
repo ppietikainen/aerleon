@@ -151,6 +151,14 @@ term allow-ssh-sshd {
 }
 """
 
+TERM_PROFILE = """
+term allow-management {
+  protocol:: tcp
+  windows-profile:: private Domain
+  action:: accept
+}
+"""
+
 BAD_TERM_ICMP = """
 term test-icmp {
   icmp-type:: echo-request echo-reply
@@ -259,6 +267,7 @@ SUPPORTED_TOKENS = {
     'translated',
     'windows_program',
     'windows_service',
+    'windows_profile',
 }
 
 SUPPORTED_SUB_TOKENS = {
@@ -621,6 +630,19 @@ header {
             'protocol=tcp program="C:\\Program Files\\OpenSSH\\sshd.exe" service=sshd action=allow',
             rules[0],
         )
+
+    def testProfile(self):
+        acl = windows_advfirewall.WindowsAdvFirewall(
+            policy.ParsePolicy(GOOD_HEADER_IN + TERM_PROFILE, self.naming), EXP_INFO
+        )
+        self.assertIn(' profile=domain,private ', str(acl))
+
+    def testProfileRejectsAnUnknownValue(self):
+        term = TERM_PROFILE.replace('Domain', 'work')
+        acl = windows_advfirewall.WindowsAdvFirewall(
+            policy.ParsePolicy(GOOD_HEADER_IN + term, self.naming), EXP_INFO
+        )
+        self.assertRaises(aclgenerator.UnsupportedFilterError, str, acl)
 
     def testBuildTokens(self):
         pol1 = windows_advfirewall.WindowsAdvFirewall(

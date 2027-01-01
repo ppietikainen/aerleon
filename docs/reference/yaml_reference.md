@@ -401,7 +401,7 @@ A Term must contain a `name` field naming the term.
 | terms[].windows-program           | Windows    | any string                   | `windows-program: "[PATH_TO_EXECUTABLE]"`                                                                  |
 | terms[].windows-service           | Windows    | word                         | `windows-service: "[SERVICE_SHORT_NAME]"`                                                                  |
 | terms[].windows-rpc               | WindowsPowerShell | word                  | `windows-rpc: dynamic` or `windows-rpc: epmap`                                                             |
-| terms[].windows-profile           | WindowsPowerShell | list of words        | `windows-profile: [domain, private]`                                                                       |
+| terms[].windows-profile           | Windows    | list of words        | `windows-profile: [domain, private]`                                                                       |
 | terms[].profile-settings          | PaloAltoFW | list of words                | `profile-settings: ["[NAME]", ...]`                                                             |
 | terms[].profile-settings          | PaloAltoFW | list of words                | `profile-settings: ["[NAME]", ...]`                                                             |
 | terms[].routing-instance          |            | word                         | `routing-instance: "[ROUTING_INSTANCE_NAME]"`                                                              |

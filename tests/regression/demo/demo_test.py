@@ -78,6 +78,7 @@ class TestRegressionDemo(absltest.TestCase):
             'sample_stateful_multitarget_complex.xml',
             'sample_stateful_multitarget_complex.srx',
             'sample_k8s.yml',
+            'sample_windows_powershell.ps1',
         )
     )
     def testSmokeTest(self):
