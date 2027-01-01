@@ -2,6 +2,8 @@
 
 Renders the same rules as _[Windows Advanced Firewall](windows_advfirewall.md)_ through the PowerShell NetSecurity cmdlets (`New-NetFirewallRule`, `Set-NetFirewallProfile`). The output is a `.ps1` script.
 
+One difference: under `inet` or `inet6`, a term without an address matches that address family only. Windows Advanced Firewall renders it as `any`, which is both.
+
 ## Header Format
 
 ```yaml
