@@ -438,6 +438,19 @@ class WindowsPowerShellTest(absltest.TestCase):
         self.assertNotEqual(first, second)
         self.assertNotIn(second, first)
 
+    def testScopedTermDoesNotShadeAnother(self):
+        unscoped = TERM_SERVICE.replace('  windows-service:: TermService\n', '')
+        for first, second, shaded in (
+            (TERM_SERVICE, TERM_SERVICE.replace('TermService', 'Other'), False),
+            (TERM_SERVICE, unscoped, False),
+            (unscoped, TERM_SERVICE, True),
+            (TERM_PROFILE, TERM_PROFILE.replace('private domain', 'domain'), True),
+            (TERM_PROFILE, TERM_SSH_PLAIN, False),
+            (TERM_SSH_PLAIN, TERM_PROFILE, True),
+        ):
+            a, b = policy.ParsePolicy(HEADER_IN + first + second, self.naming).filters[0][1]
+            self.assertEqual(b in a, shaded, f'{a}\n{b}')
+
     def testIcmpCode(self):
         (rule,) = self._Rules(HEADER_IN + TERM_ICMP_CODE)
         self.assertIn("-Protocol ICMPv4 -IcmpType '3:4'", rule)

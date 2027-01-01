@@ -723,6 +723,11 @@ class Term:
             if sorted(self.destination_zone) is not sorted(other.destination_zone):
                 return False
 
+        # A term scoped to a program, service or RPC keyword only covers terms
+        # with the same scope.
+        for scope in ('windows_program', 'windows_service', 'windows_rpc'):
+            if getattr(self, scope) and getattr(self, scope) != getattr(other, scope):
+                return False
         # Without windows-profile a term is in every profile.
         if self.windows_profile:
             if not other.windows_profile:
